@@ -5,6 +5,8 @@ import { useNavigate } from "react-router-dom";
 import { onAuthStateChanged } from "firebase/auth";
 import { db } from "../firebase";
 import { doc, getDoc, collection, addDoc, query, where, getDocs, updateDoc } from "firebase/firestore";
+// [수정] 카테고리 목록 - Home과 같은 목록을 공유 (src/categoryList.js)
+import { categoryList } from "../categoryList";
 
 function MyPage() {
   // 네온 색상 배열 - 2초마다 순환하며 UI 색상 변경
@@ -49,16 +51,18 @@ function MyPage() {
   // 팔로잉 유저 목록
   const [followingUsers, setFollowingUsers] = useState([]);
   // 각 카테고리별 아이템 정보 배열
+  // [수정] category 항목 추가 - 상품 분류(패션의류, 가전제품 등)
   const [itemInfos, setItemInfos] = useState([
-    { title: "", productName: "", modelName: "", purchaseYear: "", price: "", notes: "", priceHistory: [] }
+    { category: "", title: "", productName: "", modelName: "", purchaseYear: "", price: "", notes: "", priceHistory: [] }
   ]);
   // 아이템 정보 입력 모달 표시 여부
   const [showItemModal, setShowItemModal] = useState(false);
   // 모달에서 편집 중인 카테고리 인덱스
   const [modalCategoryIdx, setModalCategoryIdx] = useState(null);
   // 모달 입력값 임시 저장
+  // [수정] category 항목 추가 - 모달 선택칸 값
   const [modalForm, setModalForm] = useState({
-    title: "", productName: "", modelName: "", purchaseYear: "", price: "", notes: ""
+    category: "", title: "", productName: "", modelName: "", purchaseYear: "", price: "", notes: ""
   });
   // 모달 저장 후 파일 선택창 열기 플래그
   const [pendingUpload, setPendingUpload] = useState(false);
@@ -129,6 +133,8 @@ function MyPage() {
         setPostCount(snapshot.docs.length);
 
         setItemInfos(cardList.map((cat) => ({
+          // [수정] 저장된 카테고리 불러오기 - 기존 상품은 값이 없어서 "" (수정 버튼으로 지정 가능)
+          category: cat.category || "",
           title: cat.title || "",
           productName: cat.productName || "",
           modelName: cat.modelName || "",
@@ -215,8 +221,9 @@ function MyPage() {
     } else {
       // 정보 없으면 모달 먼저 표시
       setModalCategoryIdx(currentCategoryIdx);
+      // [수정] category 초기값 추가
       setModalForm({
-        title: "", productName: "", modelName: "", purchaseYear: "", price: "", notes: "",
+        category: "", title: "", productName: "", modelName: "", purchaseYear: "", price: "", notes: "",
       });
       setPendingUpload(true);
       setShowItemModal(true);
@@ -233,8 +240,9 @@ function MyPage() {
     setCategories((prev) => [[null, null, null, null, null, null], ...prev]);
     setCategoryIds((prev) => [null, ...prev]);
     setCategoryDates((prev) => [new Date(), ...prev]);
+    // [수정] 새 묶음의 아이템 정보에 category 항목 추가
     setItemInfos((prev) => [
-      { title: "", productName: "", modelName: "", purchaseYear: "", price: "", notes: "", priceHistory: [] },
+      { category: "", title: "", productName: "", modelName: "", purchaseYear: "", price: "", notes: "", priceHistory: [] },
       ...prev
     ]);
     setCurrentCategoryIdx(0);
@@ -275,11 +283,22 @@ function MyPage() {
         });
       } else {
         const now = new Date();
+        // [수정] 버그 수정 - 문서를 처음 만들 때 모달에서 입력해 둔 상품 정보도 같이 저장
+        // 기존: 사진·작성자·날짜만 저장해서, 첫 업로드 때 입력한 제목·가격 등이 Firestore에 안 남았음
+        // info: 화면에만 기억돼 있던 현재 묶음의 입력값
+        const info = itemInfos[currentCategoryIdx] || {};
         const catRef = await addDoc(collection(db, "categories"), {
           slots: slotsToSave,
           userId: currentUser.uid,
           userEmail: currentUser.email,
           createdAt: now,
+          category: info.category || "",
+          title: info.title || "",
+          productName: info.productName || "",
+          modelName: info.modelName || "",
+          purchaseYear: info.purchaseYear || "",
+          price: info.price || "",
+          notes: info.notes || "",
         });
         setCategoryIds((prev) => {
           const updated = [...prev];
@@ -304,6 +323,12 @@ function MyPage() {
 
   // 모달 저장 버튼 클릭
   const handleModalSave = async () => {
+    // [수정] 카테고리를 안 고르면 저장하지 않음 - 홈 화면 카테고리 탭에서 찾을 수 있게 필수로 받음
+    if (!modalForm.category) {
+      alert("카테고리를 선택하세요.");
+      return;
+    }
+
     const ci = modalCategoryIdx;
     const catId = categoryIds[ci];
 
@@ -314,6 +339,8 @@ function MyPage() {
 
     if (catId) {
       await updateDoc(doc(db, "categories", catId), {
+        // [수정] 카테고리도 Firestore에 저장
+        category: modalForm.category,
         title: modalForm.title,
         productName: modalForm.productName,
         modelName: modalForm.modelName,
@@ -583,6 +610,8 @@ function MyPage() {
                         e.stopPropagation();
                         setModalCategoryIdx(ci);
                         setModalForm({
+                          // [수정] 수정 버튼으로 열 때 저장된 카테고리가 선택된 상태로 보이게
+                          category: itemInfos[ci]?.category || "",
                           title: itemInfos[ci]?.title || "",
                           productName: itemInfos[ci]?.productName || "",
                           modelName: itemInfos[ci]?.modelName || "",
@@ -599,9 +628,11 @@ function MyPage() {
                       수정
                     </button>
                   </div>
-                  {/* 2줄: 제품명 · 모델명 · 구입년도 · 판매가격 */}
+                  {/* 2줄: 카테고리 · 제품명 · 모델명 · 구입년도 · 판매가격 */}
+                  {/* [수정] 맨 앞에 카테고리 추가 - 값이 없으면 filter로 빠짐 */}
                   <p style={{ color: currentColor }} className="text-xs">
                     {[
+                      itemInfos[ci]?.category,
                       itemInfos[ci]?.productName,
                       itemInfos[ci]?.modelName,
                       itemInfos[ci]?.purchaseYear,
@@ -639,6 +670,26 @@ function MyPage() {
             <p style={{ color: currentColor }} className="text-sm font-bold text-center">
               아이템 정보 입력
             </p>
+            {/* [수정] 카테고리 선택칸 - 모달 맨 위
+                value="" 첫 항목: 아직 안 골랐다는 표시 (저장 시 이 상태면 막음)
+                filter: "전체"는 보기용이지 상품 분류가 아니라서 선택지에서 제외
+                bg-white: 폰 브라우저 기본 회색 배경 대신 다른 입력칸과 같은 흰 배경
+                text-xs, px-3 py-2: 아래 입력칸들과 같은 크기 */}
+            <select
+              value={modalForm.category}
+              onChange={(e) => setModalForm((prev) => ({ ...prev, category: e.target.value }))}
+              style={{ borderColor: currentColor, color: currentColor }}
+              className="w-full border rounded-lg px-3 py-2 text-xs outline-none bg-white"
+            >
+              <option value="">카테고리 선택</option>
+              {categoryList
+                .filter((cat) => cat !== "전체")
+                .map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+            </select>
             <input
               type="text"
               placeholder="제목"

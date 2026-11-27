@@ -1,4 +1,5 @@
-import { useNavigate } from "react-router-dom";
+// [수정] useSearchParams 추가 - 주소 뒤 ?category= 값을 읽고 바꾸기 위함 (ChatRoom의 targetId와 같은 방식)
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useState, useEffect, useRef } from "react";
 import {
   collection, // Firestore 컬렉션 참조 생성 함수
@@ -16,28 +17,9 @@ import { db } from "../firebase";
 import { auth } from "../firebase";
 // signOut 제거 - 로그아웃 버튼을 BottomNav로 옮겨서 Home에서는 사용하지 않음
 import { onAuthStateChanged } from "firebase/auth";
-
-// 상품 카테고리 목록 - 햄버거 메뉴와 카테고리 탭이 같이 사용
-// 컴포넌트 밖에 둔 이유: 값이 바뀌지 않으므로 렌더링마다 새로 만들 필요가 없음
-// 이름을 categoryList로 한 이유: Firestore 컬렉션 이름 "categories"와 헷갈리지 않게
-const categoryList = [
-  "전체",
-  "패션의류",
-  "패션잡화",
-  "수입명품",
-  "뷰티",
-  "모바일/태블릿",
-  "가전제품",
-  "노트북/PC",
-  "카메라",
-  "가구/인테리어",
-  "스포츠/레저",
-  "도서/음반",
-  "게임",
-  "반려동물",
-  "티켓/쿠폰",
-  "기타",
-];
+// 카테고리 목록을 별도 파일에서 가져옴 - MyPage와 같은 목록을 공유하기 위함
+// ../ : Home.jsx가 있는 pages 폴더에서 한 단계 위(src)로 올라감
+import { categoryList } from "../categoryList";
 
 function Home() {
   // 네온 색상 배열 - 2초마다 순환하며 UI 전체 색상 변경에 사용
@@ -70,10 +52,28 @@ function Home() {
   const fetchedCardIds = useRef(new Set());
   // 햄버거 메뉴 열림 여부 - true면 카테고리 드롭다운 표시
   const [menuOpen, setMenuOpen] = useState(false);
-  // 현재 선택된 카테고리 - 기본값 "전체"
-  // 햄버거 메뉴와 카테고리 탭이 같은 값을 공유 → 어느 쪽에서 골라도 둘이 일치
-  // 실제 카드 필터링은 MyPage 카테고리 저장 후 연결
-  const [selectedCategory, setSelectedCategory] = useState("전체");
+
+  // [수정] 선택된 카테고리를 화면 안 state 대신 주소에서 읽음
+  // searchParams: 주소 ? 뒤의 값 (예: ?category=기타)
+  // setSearchParams: 주소 ? 뒤의 값을 바꿈 → 화면이 다시 그려짐 + 뒤로가기 기록이 남음
+  const [searchParams, setSearchParams] = useSearchParams();
+  // 주소에 category가 없으면 "전체"
+  const selectedCategory = searchParams.get("category") || "전체";
+
+  // [수정] 화면 맨 위 표시 - 카테고리를 바꾸면 이 위치로 올려서 걸러진 목록이 처음부터 보이게
+  // window.scrollTo를 안 쓴 이유: App.jsx에서 스크롤이 창이 아니라 overflow-y-auto 칸 안에서 일어나서 안 올라감
+  const topRef = useRef(null);
+
+  // [수정] 카테고리 바꾸기 - 탭, 햄버거 메뉴, 카드의 카테고리 글자가 모두 이 함수를 사용
+  // "전체"면 주소에서 ?category를 지워 phameme.com/ 으로, 그 외면 ?category=이름 으로
+  const changeCategory = (cat) => {
+    if (cat === "전체") {
+      setSearchParams({});
+    } else {
+      setSearchParams({ category: cat });
+    }
+    topRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
 
   // 로그인 상태 감지
   useEffect(() => {
@@ -252,9 +252,19 @@ function Home() {
   // 현재 적용할 네온 색상
   const currentColor = neonColors[colorIndex];
 
+  // 선택한 카테고리로 카드 거르기
+  // "전체"면 카드 전부, 그 외면 card.category가 선택값과 같은 카드만
+  // 카테고리를 아직 안 정한 기존 상품(category 없음)은 "전체"에서만 보임
+  const filteredCards =
+    selectedCategory === "전체"
+      ? cards
+      : cards.filter((card) => card.category === selectedCategory);
+
   return (
     <div className="min-h-screen bg-white text-black">
+      {/* [수정] ref={topRef}: 카테고리를 바꿀 때 이 헤더 위치로 화면을 올림 */}
       <header
+        ref={topRef}
         style={{
           borderColor: currentColor,
           transition: "border-color 1s ease",
@@ -301,8 +311,8 @@ function Home() {
                   <button
                     key={cat}
                     onClick={() => {
-                      // 선택한 카테고리 저장 후 메뉴 닫기
-                      setSelectedCategory(cat);
+                      // [수정] 주소를 바꾸는 changeCategory 사용 후 메뉴 닫기
+                      changeCategory(cat);
                       setMenuOpen(false);
                     }}
                     style={{
@@ -336,7 +346,8 @@ function Home() {
         {categoryList.map((cat) => (
           <button
             key={cat}
-            onClick={() => setSelectedCategory(cat)}
+            // [수정] 주소를 바꾸는 changeCategory 사용
+            onClick={() => changeCategory(cat)}
             style={{
               borderColor: currentColor,
               // 선택된 탭은 배경색 채워서 표시 - 햄버거 메뉴와 같은 방식
@@ -357,12 +368,16 @@ function Home() {
       {/* max-w-lg mx-auto - 데스크탑에서 카드 최대 폭 512px + 가운데 정렬, 폰에서는 기존처럼 꽉 참 */}
       <main className="w-full max-w-lg mx-auto py-6 pb-32">
         <div className="space-y-10">
-          {cards.length === 0 ? (
+          {/* filteredCards: 선택한 카테고리 상품만 표시
+              빈 화면 문구: "전체"인데 없으면 기존 문구, 특정 카테고리에 없으면 별도 문구 */}
+          {filteredCards.length === 0 ? (
             <p style={{ color: currentColor }} className="text-center text-sm">
-              아직 게시물이 없어요!
+              {selectedCategory === "전체"
+                ? "아직 게시물이 없어요!"
+                : "이 카테고리에 상품이 없어요"}
             </p>
           ) : (
-            cards.map((card) => {
+            filteredCards.map((card) => {
               // 현재 카드에서 표시 중인 사진 인덱스
               const currentIdx = activeIndex[card.id] ?? 0;
 
@@ -374,9 +389,11 @@ function Home() {
 
               // 상품 정보 - 항목별 배열
               // label: 항목 이름(회색), value: 값(테마색)
-              // 판매가격을 맨 앞에 둬서 가장 먼저 보이게 함
               // filter: 값이 없는 항목은 표시하지 않음
               const itemInfo = [
+                // 카테고리 - 카드에서 누르면 해당 카테고리 목록으로 이동
+                // 카테고리를 안 정한 기존 상품은 값이 없어서 아래 filter로 빠짐
+                { label: "카테고리", value: card.category },
                 {
                   label: "판매가격",
                   value: card.price
@@ -605,8 +622,8 @@ function Home() {
                       flex flex-wrap: 항목들을 한 줄로 이어 놓고, 칸이 모자라면 다음 줄로 → 잘리지 않음
                       gap-x-3: 항목 사이 가로 간격 12px
                       gap-y-1: 줄이 넘어갈 때 위아래 간격 4px
-                      items-center: 둥근 테두리가 있는 "클릭시 열람"과 다른 글자의 높이 가운데 맞춤
-                      묶음 전체를 누르면 판매정보 모달 + 조회수 증가 (기존 기능 유지) */}
+                      items-center: 둥근 테두리가 있는 글자와 다른 글자의 높이 가운데 맞춤
+                      묶음을 누르면 판매정보 모달 + 조회수 증가 (카테고리 글자는 예외 - 아래 참고) */}
                   {itemInfo.length > 0 && (
                     <div
                       className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-3 cursor-pointer text-xs"
@@ -622,15 +639,25 @@ function Home() {
                           <span className="text-gray-400 mr-1">
                             {item.label}
                           </span>
-                          {/* [수정] "기타사항"(클릭시 열람)만 둥근 테두리 - 누르는 곳임을 알 수 있게
-                              다른 항목은 기존처럼 글자만 표시
-                              borderColor: 테두리 색을 테마색으로 (border 클래스가 없는 항목에는 영향 없음) */}
+                          {/* [수정] "카테고리"와 "기타사항"(클릭시 열람)만 둥근 테두리 - 누르는 곳임을 알 수 있게
+                              카테고리를 누르면: 그 카테고리 목록으로 이동
+                                stopPropagation: 바깥 묶음의 판매정보 모달·조회수 증가가 같이 실행되지 않게 막음
+                              다른 항목은 글자만 표시, 누르면 기존처럼 판매정보 모달 */}
                           <span
+                            onClick={
+                              item.label === "카테고리"
+                                ? (e) => {
+                                    e.stopPropagation();
+                                    changeCategory(item.value);
+                                  }
+                                : undefined
+                            }
                             style={{
                               color: currentColor,
                               borderColor: currentColor,
                             }}
                             className={`font-semibold ${
+                              item.label === "카테고리" ||
                               item.label === "기타사항"
                                 ? "border rounded-full px-2 py-0.5"
                                 : ""
