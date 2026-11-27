@@ -14,7 +14,30 @@ import {
 } from "firebase/firestore";
 import { db } from "../firebase";
 import { auth } from "../firebase";
-import { onAuthStateChanged, signOut } from "firebase/auth";
+// signOut 제거 - 로그아웃 버튼을 BottomNav로 옮겨서 Home에서는 사용하지 않음
+import { onAuthStateChanged } from "firebase/auth";
+
+// 상품 카테고리 목록 - 햄버거 메뉴와 카테고리 탭이 같이 사용
+// 컴포넌트 밖에 둔 이유: 값이 바뀌지 않으므로 렌더링마다 새로 만들 필요가 없음
+// 이름을 categoryList로 한 이유: Firestore 컬렉션 이름 "categories"와 헷갈리지 않게
+const categoryList = [
+  "전체",
+  "패션의류",
+  "패션잡화",
+  "수입명품",
+  "뷰티",
+  "모바일/태블릿",
+  "가전제품",
+  "노트북/PC",
+  "카메라",
+  "가구/인테리어",
+  "스포츠/레저",
+  "도서/음반",
+  "게임",
+  "반려동물",
+  "티켓/쿠폰",
+  "기타",
+];
 
 function Home() {
   // 네온 색상 배열 - 2초마다 순환하며 UI 전체 색상 변경에 사용
@@ -45,6 +68,12 @@ function Home() {
   const [aiPrices, setAiPrices] = useState({});
   // 이미 요청한 카드 id 기록 - 중복 요청 방지
   const fetchedCardIds = useRef(new Set());
+  // 햄버거 메뉴 열림 여부 - true면 카테고리 드롭다운 표시
+  const [menuOpen, setMenuOpen] = useState(false);
+  // 현재 선택된 카테고리 - 기본값 "전체"
+  // 햄버거 메뉴와 카테고리 탭이 같은 값을 공유 → 어느 쪽에서 골라도 둘이 일치
+  // 실제 카드 필터링은 MyPage 카테고리 저장 후 연결
+  const [selectedCategory, setSelectedCategory] = useState("전체");
 
   // 로그인 상태 감지
   useEffect(() => {
@@ -126,7 +155,7 @@ function Home() {
     }
   };
 
-  // 조회수 증가 함수 - 티커 영역 클릭시 호출
+  // 조회수 증가 함수 - 상품 정보 클릭시 호출
   const handleViewCount = async (cardId, currentViews) => {
     const newViews = (currentViews || 0) + 1;
     await updateDoc(doc(db, "categories", cardId), { views: newViews });
@@ -225,16 +254,6 @@ function Home() {
 
   return (
     <div className="min-h-screen bg-white text-black">
-      {/* marquee 애니메이션 CSS 전역 정의 */}
-      <style>{`
-        @keyframes marquee {
-          0% { transform: translateX(100vw); }
-          100% { transform: translateX(-100%); }
-        }
-        .ticker-wrap { overflow: hidden; white-space: nowrap; }
-        .ticker-content { display: inline-block; animation: marquee 20s linear infinite; }
-      `}</style>
-
       <header
         style={{
           borderColor: currentColor,
@@ -248,20 +267,95 @@ function Home() {
         >
           Phameme
         </h1>
-        <button
-          style={{
-            borderColor: currentColor,
-            color: currentColor,
-            transition: "border-color 1s ease, color 1s ease",
-          }}
-          className="border px-4 rounded-full transition"
-          onClick={() => (currentUser ? signOut(auth) : navigate("/login"))}
-        >
-          {currentUser ? "로그아웃" : "로그인"}
-        </button>
+
+        {/* 로그아웃 버튼 자리에 햄버거 메뉴 배치
+            relative: 드롭다운을 이 버튼 기준으로 위치시키기 위함 */}
+        <div className="relative">
+          <button
+            onClick={() => setMenuOpen((prev) => !prev)}
+            style={{ color: currentColor, transition: "color 1s ease" }}
+            className="text-xl leading-none px-1"
+            aria-label="카테고리 메뉴"
+          >
+            ☰
+          </button>
+
+          {menuOpen && (
+            <>
+              {/* 투명 배경 - 메뉴 밖을 누르면 메뉴 닫힘
+                  z-40: 드롭다운(z-50) 바로 아래, 카드 썸네일(z-10) 위 */}
+              <div
+                className="fixed inset-0 z-40"
+                onClick={() => setMenuOpen(false)}
+              />
+
+              {/* 카테고리 드롭다운
+                  right-0: 헤더 오른쪽 끝에 맞춰 열림 → 폰에서 화면 밖으로 안 나감
+                  w-44(176px): 360px 폰에서도 충분히 들어가는 고정 폭
+                  max-h-80 + overflow-y-auto: 16개 항목이 폰 화면 높이를 넘으면 안에서 스크롤 */}
+              <div
+                className="absolute right-0 top-full mt-2 w-44 max-h-80 overflow-y-auto bg-white rounded-xl shadow-lg z-50 py-1"
+                style={{ border: `1px solid ${currentColor}` }}
+              >
+                {categoryList.map((cat) => (
+                  <button
+                    key={cat}
+                    onClick={() => {
+                      // 선택한 카테고리 저장 후 메뉴 닫기
+                      setSelectedCategory(cat);
+                      setMenuOpen(false);
+                    }}
+                    style={{
+                      // 선택된 카테고리는 배경색 채워서 표시
+                      color: selectedCategory === cat ? "white" : currentColor,
+                      backgroundColor:
+                        selectedCategory === cat ? currentColor : "transparent",
+                    }}
+                    className="block w-full text-left px-4 py-2 text-xs"
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
       </header>
 
-      <main className="w-full py-6 pb-32">
+      {/* 카테고리 탭 - 한 줄 표시 + 카드 폭에 맞추지 않음
+          max-w-lg mx-auto 없음: 카드 칸(512px) 안에 가두지 않고 화면 전체 폭 사용
+          flex-nowrap: 줄바꿈 없이 한 줄로
+          justifyContent "safe center": 화면에 다 들어가면 가운데 정렬,
+            폰처럼 넘치면 왼쪽부터 시작 (그냥 center는 넘칠 때 "전체" 탭이 왼쪽 밖으로 잘림)
+          overflow-x-auto: 폰에서 넘치는 부분은 손가락으로 옆으로 밀어서 봄
+          [scrollbar-width:none], [&::-webkit-scrollbar]:hidden: 스크롤바 숨김 (Firefox / Chrome·Safari) */}
+      <div
+        className="w-full flex flex-nowrap gap-2 px-4 pt-4 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        style={{ justifyContent: "safe center" }}
+      >
+        {categoryList.map((cat) => (
+          <button
+            key={cat}
+            onClick={() => setSelectedCategory(cat)}
+            style={{
+              borderColor: currentColor,
+              // 선택된 탭은 배경색 채워서 표시 - 햄버거 메뉴와 같은 방식
+              color: selectedCategory === cat ? "white" : currentColor,
+              backgroundColor:
+                selectedCategory === cat ? currentColor : "transparent",
+            }}
+            // flex-shrink-0: 한 줄에 몰아넣을 때 탭이 찌그러지지 않게 원래 크기 유지
+            // whitespace-nowrap: "모바일/태블릿" 같은 이름이 탭 안에서 두 줄로 깨지지 않게
+            // text-xs: 카드의 기존 글자 크기와 동일
+            className="flex-shrink-0 border rounded-full px-3 py-1 text-xs whitespace-nowrap transition"
+          >
+            {cat}
+          </button>
+        ))}
+      </div>
+
+      {/* max-w-lg mx-auto - 데스크탑에서 카드 최대 폭 512px + 가운데 정렬, 폰에서는 기존처럼 꽉 참 */}
+      <main className="w-full max-w-lg mx-auto py-6 pb-32">
         <div className="space-y-10">
           {cards.length === 0 ? (
             <p style={{ color: currentColor }} className="text-center text-sm">
@@ -278,19 +372,23 @@ function Home() {
                   ? unreadUids.length > 0
                   : unreadUids.includes(card.userId);
 
-              // 티커에 표시할 텍스트 조합
-              const tickerParts = [
-                card.title ? `제목: ${card.title}` : "",
-                card.productName ? `제품명: ${card.productName}` : "",
-                card.modelName ? `모델명: ${card.modelName}` : "",
-                card.purchaseYear ? `구입년도: ${card.purchaseYear}` : "",
-                card.price
-                  ? `판매가격: ${Number(card.price).toLocaleString()}원`
-                  : "",
-                card.notes ? "기타사항: 클릭시 열람" : "",
-              ]
-                .filter(Boolean)
-                .join("   |   ");
+              // 상품 정보 - 항목별 배열
+              // label: 항목 이름(회색), value: 값(테마색)
+              // 판매가격을 맨 앞에 둬서 가장 먼저 보이게 함
+              // filter: 값이 없는 항목은 표시하지 않음
+              const itemInfo = [
+                {
+                  label: "판매가격",
+                  value: card.price
+                    ? `${Number(card.price).toLocaleString()}원`
+                    : "",
+                },
+                { label: "제목", value: card.title },
+                { label: "제품명", value: card.productName },
+                { label: "모델명", value: card.modelName },
+                { label: "구입년도", value: card.purchaseYear },
+                { label: "기타사항", value: card.notes ? "클릭시 열람" : "" },
+              ].filter((item) => item.value);
 
               return (
                 <div key={card.id} className="overflow-hidden">
@@ -474,53 +572,74 @@ function Home() {
                         ))}
                       </div>
                     )}
-
-                    {/* 하단 그라데이션 오버레이 */}
-                    <div
-                      className="absolute bottom-0 left-0 z-10 w-full px-4 py-3 flex justify-between items-center"
-                      style={{
-                        background:
-                          "linear-gradient(to top, rgba(0,0,0,0.4), transparent)",
-                      }}
-                    >
-                      {/* AI 가격보기 버튼 */}
-                      <button
-                        onClick={() => {
-                          setAiModalCard(card);
-                          setShowAiModal(true);
-                          fetchAiPrice(card.photos[0], card.id);
-                        }}
-                        style={{ color: currentColor }}
-                        className="text-sm drop-shadow font-semibold bg-transparent border-none cursor-pointer p-0"
-                      >
-                        AI 가격보기
-                      </button>
-                      <span
-                        style={{ color: currentColor }}
-                        className="text-xs drop-shadow font-semibold"
-                      >
-                        조회수 {card.views || 0}
-                      </span>
-                    </div>
                   </div>
 
-                  {/* 티커 영역 */}
-                  {tickerParts && (
+                  {/* AI 가격보기 + 조회수 - 사진 아래 별도 줄
+                      px-4: 위 프로필 줄과 같은 세로선에서 시작 */}
+                  <div
+                    className="flex justify-between items-center px-4 py-2"
+                    style={{ borderTop: `1px solid ${currentColor}` }}
+                  >
+                    {/* AI 가격보기 - 둥근 테두리, 위 팔로우/Chat 버튼과 같은 모양·크기 */}
+                    <button
+                      onClick={() => {
+                        setAiModalCard(card);
+                        setShowAiModal(true);
+                        fetchAiPrice(card.photos[0], card.id);
+                      }}
+                      style={{ color: currentColor, borderColor: currentColor }}
+                      className="border rounded-full px-2 py-0.5 text-xs font-semibold bg-transparent cursor-pointer"
+                    >
+                      AI 가격보기
+                    </button>
+                    {/* 조회수 - 둥근 테두리 (AI 가격보기와 같은 모양) */}
+                    <span
+                      style={{ color: currentColor, borderColor: currentColor }}
+                      className="border rounded-full px-2 py-0.5 text-xs font-semibold"
+                    >
+                      조회수 {card.views || 0}
+                    </span>
+                  </div>
+
+                  {/* 상품 정보 - 글자만 표시
+                      flex flex-wrap: 항목들을 한 줄로 이어 놓고, 칸이 모자라면 다음 줄로 → 잘리지 않음
+                      gap-x-3: 항목 사이 가로 간격 12px
+                      gap-y-1: 줄이 넘어갈 때 위아래 간격 4px
+                      items-center: 둥근 테두리가 있는 "클릭시 열람"과 다른 글자의 높이 가운데 맞춤
+                      묶음 전체를 누르면 판매정보 모달 + 조회수 증가 (기존 기능 유지) */}
+                  {itemInfo.length > 0 && (
                     <div
-                      className="ticker-wrap px-2 py-2 cursor-pointer"
-                      style={{ borderTop: `1px solid ${currentColor}` }}
+                      className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-3 cursor-pointer text-xs"
                       onClick={() => {
                         handleViewCount(card.id, card.views);
                         setModalCard(card);
                         setShowInfoModal(true);
                       }}
                     >
-                      <span
-                        className="ticker-content text-xs font-semibold"
-                        style={{ color: currentColor }}
-                      >
-                        {tickerParts}
-                      </span>
+                      {itemInfo.map((item) => (
+                        // whitespace-nowrap: "구입년도 2026"이 항목 중간에서 두 줄로 깨지지 않게
+                        <span key={item.label} className="whitespace-nowrap">
+                          <span className="text-gray-400 mr-1">
+                            {item.label}
+                          </span>
+                          {/* [수정] "기타사항"(클릭시 열람)만 둥근 테두리 - 누르는 곳임을 알 수 있게
+                              다른 항목은 기존처럼 글자만 표시
+                              borderColor: 테두리 색을 테마색으로 (border 클래스가 없는 항목에는 영향 없음) */}
+                          <span
+                            style={{
+                              color: currentColor,
+                              borderColor: currentColor,
+                            }}
+                            className={`font-semibold ${
+                              item.label === "기타사항"
+                                ? "border rounded-full px-2 py-0.5"
+                                : ""
+                            }`}
+                          >
+                            {item.value}
+                          </span>
+                        </span>
+                      ))}
                     </div>
                   )}
                 </div>
