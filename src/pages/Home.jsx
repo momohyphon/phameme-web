@@ -1,4 +1,4 @@
-// [수정] useSearchParams 추가 - 주소 뒤 ?category= 값을 읽고 바꾸기 위함 (ChatRoom의 targetId와 같은 방식)
+// useSearchParams - 주소 뒤 ?category= 값을 읽고 바꾸기 위함
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useState, useEffect, useRef } from "react";
 import {
@@ -34,6 +34,8 @@ function Home() {
   const [activeIndex, setActiveIndex] = useState({});
   // 현재 로그인한 Firebase Auth 유저 객체
   const [currentUser, setCurrentUser] = useState(null);
+  // 내 프로필 사진 URL - 헤더 내정보 동그라미에 표시 (비로그인이거나 사진 없으면 null)
+  const [myPhoto, setMyPhoto] = useState(null);
   // 팔로우 상태 맵
   const [followMap, setFollowMap] = useState({});
   // 읽지 않은 메시지가 있는 상대방 uid 목록
@@ -53,18 +55,18 @@ function Home() {
   // 햄버거 메뉴 열림 여부 - true면 카테고리 드롭다운 표시
   const [menuOpen, setMenuOpen] = useState(false);
 
-  // [수정] 선택된 카테고리를 화면 안 state 대신 주소에서 읽음
+  // 선택된 카테고리를 주소에서 읽음
   // searchParams: 주소 ? 뒤의 값 (예: ?category=기타)
   // setSearchParams: 주소 ? 뒤의 값을 바꿈 → 화면이 다시 그려짐 + 뒤로가기 기록이 남음
   const [searchParams, setSearchParams] = useSearchParams();
   // 주소에 category가 없으면 "전체"
   const selectedCategory = searchParams.get("category") || "전체";
 
-  // [수정] 화면 맨 위 표시 - 카테고리를 바꾸면 이 위치로 올려서 걸러진 목록이 처음부터 보이게
+  // 화면 맨 위 표시 - 카테고리를 바꾸면 이 위치로 올려서 걸러진 목록이 처음부터 보이게
   // window.scrollTo를 안 쓴 이유: App.jsx에서 스크롤이 창이 아니라 overflow-y-auto 칸 안에서 일어나서 안 올라감
   const topRef = useRef(null);
 
-  // [수정] 카테고리 바꾸기 - 탭, 햄버거 메뉴, 카드의 카테고리 글자가 모두 이 함수를 사용
+  // 카테고리 바꾸기 - 탭, 햄버거 메뉴, 카드의 카테고리 글자, 로고가 모두 이 함수를 사용
   // "전체"면 주소에서 ?category를 지워 phameme.com/ 으로, 그 외면 ?category=이름 으로
   const changeCategory = (cat) => {
     if (cat === "전체") {
@@ -76,9 +78,16 @@ function Home() {
   };
 
   // 로그인 상태 감지
+  // 로그인하면 내 프로필 사진도 불러옴, 로그아웃하면 비움
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setCurrentUser(user);
+      if (user) {
+        const userDoc = await getDoc(doc(db, "users", user.uid));
+        setMyPhoto(userDoc.exists() ? userDoc.data().photoURL || null : null);
+      } else {
+        setMyPhoto(null);
+      }
     });
     return () => unsubscribe();
   }, []);
@@ -262,73 +271,162 @@ function Home() {
 
   return (
     <div className="min-h-screen bg-white text-black">
-      {/* [수정] ref={topRef}: 카테고리를 바꿀 때 이 헤더 위치로 화면을 올림 */}
+      {/* [수정] 헤더 여백 pt-6 pb-3 → py-3
+          위아래 여백을 같게 해서 로고와 아이콘이 헤더 높이 가운데에 오도록 (위가 넓어 아래로 처져 보이던 문제)
+          ref={topRef}: 카테고리를 바꿀 때 이 헤더 위치로 화면을 올림 */}
       <header
         ref={topRef}
         style={{
           borderColor: currentColor,
           transition: "border-color 1s ease",
         }}
-        className="border-b px-4 pt-6 pb-3 flex justify-between items-center"
+        className="border-b px-4 py-3 flex justify-between items-center"
       >
-        <h1
-          style={{ color: currentColor, transition: "color 1s ease" }}
-          className="text-xl font-bold tracking-widest"
-        >
-          Phameme
-        </h1>
+        {/* 자동차 로고 이미지
+            h-10(40px): 높이만 정하면 폭은 비율대로 약 120px
+            alt: 이미지가 안 뜰 때나 검색엔진에 "Phameme"로 읽히게
+            누르면 전체 카테고리 홈으로 */}
+        <img
+          src="/phameme-logo.png"
+          alt="Phameme"
+          className="h-10 w-auto cursor-pointer"
+          onClick={() => changeCategory("전체")}
+        />
 
-        {/* 로그아웃 버튼 자리에 햄버거 메뉴 배치
-            relative: 드롭다운을 이 버튼 기준으로 위치시키기 위함 */}
-        <div className="relative">
+        {/* [수정] 헤더 오른쪽 - 2줄(2×2) → 1줄로 변경
+            순서: 하트 · 장바구니 · 내정보 동그라미 · 햄버거
+            items-center: 4개 모두 로고 높이 가운데에 맞춤
+            gap-3(12px): 아이콘 사이 간격 통일
+            폰 360px 기준: 여백 32 + 로고 약 120 + 아이콘 96 + 간격 36 ≈ 284px → 겹치지 않음 */}
+        <div className="flex items-center gap-3">
+          {/* 하트(찜한 상품) - 아직 페이지가 없어서 "준비 중" 알림
+              [수정] 크기 18 → 24: 4개 아이콘 크기 통일 */}
           <button
-            onClick={() => setMenuOpen((prev) => !prev)}
-            style={{ color: currentColor, transition: "color 1s ease" }}
-            className="text-xl leading-none px-1"
-            aria-label="카테고리 메뉴"
+            onClick={() => alert("찜한 상품은 준비 중입니다.")}
+            aria-label="찜한 상품"
+            className="flex items-center"
           >
-            ☰
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke={currentColor}
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M19.5 12.6 12 20l-7.5-7.4A5 5 0 1 1 12 6a5 5 0 1 1 7.5 6.6z" />
+            </svg>
           </button>
 
-          {menuOpen && (
-            <>
-              {/* 투명 배경 - 메뉴 밖을 누르면 메뉴 닫힘
-                  z-40: 드롭다운(z-50) 바로 아래, 카드 썸네일(z-10) 위 */}
-              <div
-                className="fixed inset-0 z-40"
-                onClick={() => setMenuOpen(false)}
-              />
+          {/* 장바구니 - 아직 페이지가 없어서 "준비 중" 알림
+              [수정] 크기 18 → 24 */}
+          <button
+            onClick={() => alert("장바구니는 준비 중입니다.")}
+            aria-label="장바구니"
+            className="flex items-center"
+          >
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke={currentColor}
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <circle cx="9" cy="20" r="1.5" />
+              <circle cx="18" cy="20" r="1.5" />
+              <path d="M2 3h3l2.7 12.4a1 1 0 0 0 1 .8h9.6a1 1 0 0 0 1-.8L21 7H6" />
+            </svg>
+          </button>
 
-              {/* 카테고리 드롭다운
-                  right-0: 헤더 오른쪽 끝에 맞춰 열림 → 폰에서 화면 밖으로 안 나감
-                  w-44(176px): 360px 폰에서도 충분히 들어가는 고정 폭
-                  max-h-80 + overflow-y-auto: 16개 항목이 폰 화면 높이를 넘으면 안에서 스크롤 */}
-              <div
-                className="absolute right-0 top-full mt-2 w-44 max-h-80 overflow-y-auto bg-white rounded-xl shadow-lg z-50 py-1"
-                style={{ border: `1px solid ${currentColor}` }}
+          {/* 내정보 동그라미
+              로그인 상태: 내 프로필 사진, 누르면 마이페이지
+              비로그인: 빈 동그라미, 누르면 로그인 화면
+              [수정] w-7 h-7(28px) → w-6 h-6(24px): 다른 아이콘과 크기 통일 */}
+          <button
+            onClick={() => navigate(currentUser ? "/mypage" : "/login")}
+            style={{ borderColor: currentColor }}
+            className="w-6 h-6 rounded-full border overflow-hidden flex-shrink-0 bg-white"
+            aria-label="내 정보"
+          >
+            {myPhoto && (
+              <img src={myPhoto} className="w-full h-full object-cover" />
+            )}
+          </button>
+
+          {/* 햄버거 메뉴
+              relative: 드롭다운을 이 버튼 기준으로 위치시키기 위함 */}
+          <div className="relative flex items-center">
+            {/* [수정] 글자(☰) → SVG 선 3개
+                이유: 글자는 글꼴마다 크기·굵기가 달라 다른 아이콘과 안 맞음
+                하트·장바구니와 같은 24px, 같은 선 굵기(2)로 통일 */}
+            <button
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-label="카테고리 메뉴"
+              className="flex items-center"
+            >
+              <svg
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke={currentColor}
+                strokeWidth="2"
+                strokeLinecap="round"
               >
-                {categoryList.map((cat) => (
-                  <button
-                    key={cat}
-                    onClick={() => {
-                      // [수정] 주소를 바꾸는 changeCategory 사용 후 메뉴 닫기
-                      changeCategory(cat);
-                      setMenuOpen(false);
-                    }}
-                    style={{
-                      // 선택된 카테고리는 배경색 채워서 표시
-                      color: selectedCategory === cat ? "white" : currentColor,
-                      backgroundColor:
-                        selectedCategory === cat ? currentColor : "transparent",
-                    }}
-                    className="block w-full text-left px-4 py-2 text-xs"
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
+                <line x1="4" y1="6" x2="20" y2="6" />
+                <line x1="4" y1="12" x2="20" y2="12" />
+                <line x1="4" y1="18" x2="20" y2="18" />
+              </svg>
+            </button>
+
+            {menuOpen && (
+              <>
+                {/* 투명 배경 - 메뉴 밖을 누르면 메뉴 닫힘
+                    z-40: 드롭다운(z-50) 바로 아래, 카드 썸네일(z-10) 위 */}
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setMenuOpen(false)}
+                />
+
+                {/* 카테고리 드롭다운
+                    right-0: 헤더 오른쪽 끝에 맞춰 열림 → 폰에서 화면 밖으로 안 나감
+                    w-44(176px): 360px 폰에서도 충분히 들어가는 고정 폭
+                    max-h-80 + overflow-y-auto: 16개 항목이 폰 화면 높이를 넘으면 안에서 스크롤 */}
+                <div
+                  className="absolute right-0 top-full mt-2 w-44 max-h-80 overflow-y-auto bg-white rounded-xl shadow-lg z-50 py-1"
+                  style={{ border: `1px solid ${currentColor}` }}
+                >
+                  {categoryList.map((cat) => (
+                    <button
+                      key={cat}
+                      onClick={() => {
+                        // 주소를 바꾸는 changeCategory 사용 후 메뉴 닫기
+                        changeCategory(cat);
+                        setMenuOpen(false);
+                      }}
+                      style={{
+                        // 선택된 카테고리는 배경색 채워서 표시
+                        color:
+                          selectedCategory === cat ? "white" : currentColor,
+                        backgroundColor:
+                          selectedCategory === cat
+                            ? currentColor
+                            : "transparent",
+                      }}
+                      className="block w-full text-left px-4 py-2 text-xs"
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </header>
 
@@ -346,7 +444,7 @@ function Home() {
         {categoryList.map((cat) => (
           <button
             key={cat}
-            // [수정] 주소를 바꾸는 changeCategory 사용
+            // 주소를 바꾸는 changeCategory 사용
             onClick={() => changeCategory(cat)}
             style={{
               borderColor: currentColor,
@@ -639,7 +737,7 @@ function Home() {
                           <span className="text-gray-400 mr-1">
                             {item.label}
                           </span>
-                          {/* [수정] "카테고리"와 "기타사항"(클릭시 열람)만 둥근 테두리 - 누르는 곳임을 알 수 있게
+                          {/* "카테고리"와 "기타사항"(클릭시 열람)만 둥근 테두리 - 누르는 곳임을 알 수 있게
                               카테고리를 누르면: 그 카테고리 목록으로 이동
                                 stopPropagation: 바깥 묶음의 판매정보 모달·조회수 증가가 같이 실행되지 않게 막음
                               다른 항목은 글자만 표시, 누르면 기존처럼 판매정보 모달 */}
