@@ -19,8 +19,12 @@ import { onAuthStateChanged } from "firebase/auth";
 // 카테고리 목록을 별도 파일에서 가져옴 - MyPage와 같은 목록을 공유하기 위함
 import { categoryList } from "../categoryList";
 
+// [수정] 아이콘·보조 글자용 고정 색 - 테마색이 들어가는 곳을 줄여 화면을 차분하게
+// iconColor: 헤더 아이콘(검색·장바구니·햄버거) 선 색 - 진회색
+const iconColor = "#2C2C2A";
+
 function Home() {
-  // 네온 색상 배열 - 2초마다 순환하며 누르는 글자·선 색상에 사용
+  // 네온 색상 배열 - 2초마다 순환, 로고·선택된 카테고리·아이디·버튼에만 사용
   const neonColors = ["#7C3AED", "#EC4899", "#F97316", "#3B82F6", "#10B981"];
   // 현재 네온 색상 배열의 인덱스
   const [colorIndex, setColorIndex] = useState(0);
@@ -151,33 +155,39 @@ function Home() {
     }
   };
 
-  // 조회수 증가 함수 - 상품 정보 클릭시 호출
+  // 조회수 증가 함수 - "상세보기" 클릭시 호출
   const handleViewCount = async (cardId, currentViews) => {
     const newViews = (currentViews || 0) + 1;
     await updateDoc(doc(db, "categories", cardId), { views: newViews });
+    // 로컬 state도 즉시 업데이트 - Firestore 재조회 없이 UI 반영
     setCards((prev) =>
       prev.map((c) => (c.id === cardId ? { ...c, views: newViews } : c)),
     );
   };
 
   // AI 가격 분석 함수 - Firebase Functions를 통해 Gemini API 호출
+  // imageUrl: 분석할 이미지의 Cloudinary URL
+  // cardId: 결과를 저장할 카드의 Firestore 문서 ID
   const fetchAiPrice = async (imageUrl, cardId) => {
     // 이미 분석된 카드는 다시 요청하지 않음
     if (aiPrices[cardId]) return;
+    // 로딩 상태 표시
     setAiPrices((prev) => ({ ...prev, [cardId]: "분석 중..." }));
     try {
-      console.log("Functions 호출 imageUrl:", imageUrl);
+      console.log("Functions 호출 imageUrl:", imageUrl); // 이미지 URL 확인용
+      // Firebase Functions URL 호출 - API 키는 서버에서 관리
       const response = await fetch(
         "https://getaiprice-o6bbaw2o6a-uc.a.run.app",
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ imageUrl }),
+          body: JSON.stringify({ imageUrl }), // 이미지 URL만 전달
         },
       );
-      console.log("Functions 응답 status:", response.status);
+      console.log("Functions 응답 status:", response.status); // 응답 상태 확인용
       const data = await response.json();
-      console.log("Functions 응답 data:", data);
+      console.log("Functions 응답 data:", data); // 응답 데이터 확인용
+      // 결과 저장
       setAiPrices((prev) => ({ ...prev, [cardId]: data.price || "분석 불가" }));
     } catch (err) {
       console.error("AI Price Fetch Error:", err);
@@ -252,15 +262,14 @@ function Home() {
   return (
     <div className="min-h-screen bg-white text-black">
       {/* 헤더 - Barron's식 3칸 고정 배치
-          grid-cols-[72px_1fr_72px]: 왼쪽·오른쪽 칸 폭을 72px로 똑같이 고정
-            → 양쪽 아이콘 개수가 달라도 가운데 로고가 항상 화면 정가운데에 옴
-          폰 360px 기준: 여백 32 + 72 + 72 = 176, 가운데 칸에 184px 남음 → "Phameme"(약 120px) 충분히 들어감
-          ref={topRef}: 카테고리를 바꿀 때 이 위치로 화면을 올림 */}
+          grid-cols-[72px_1fr_72px]: 왼쪽·오른쪽 칸 폭을 72px로 똑같이 고정 → 로고가 항상 정가운데
+          폰 360px 기준: 여백 32 + 72 + 72 = 176, 가운데 칸 184px → "Phameme"(약 120px) 충분히 들어감 */}
       <header
         ref={topRef}
         className="grid grid-cols-[72px_1fr_72px] items-center px-4 pt-5 pb-2"
       >
-        {/* 왼쪽 칸: 검색 - 아직 기능이 없어서 누르면 "준비 중" 알림 */}
+        {/* 왼쪽 칸: 검색 - 아직 기능이 없어서 누르면 "준비 중" 알림
+            [수정] 아이콘 선 색 테마색 → 진회색 고정 */}
         <div className="flex items-center">
           <button
             onClick={() => alert("검색은 준비 중입니다.")}
@@ -272,7 +281,7 @@ function Home() {
               height="24"
               viewBox="0 0 24 24"
               fill="none"
-              stroke={currentColor}
+              stroke={iconColor}
               strokeWidth="2"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -283,25 +292,25 @@ function Home() {
           </button>
         </div>
 
-        {/* [수정] 로고 색 검정 → 보라색(#7C3AED) 고정
-            #7C3AED: 네온 색 배열의 첫 번째 색 = 앱 기본 보라색
-            고정한 이유: 세리프체 로고는 색이 계속 바뀌면 산만해 보이고, 한 색이어야 브랜드 색으로 기억됨
-            className에서 text-black 삭제 (style의 color와 겹치지 않게)
-            fontFamily Georgia(세리프체): Barron's 로고처럼 고전적인 느낌, 윈도우·폰 모두 기본 설치된 글꼴
+        {/* 가운데 칸: Phameme 글자 로고 - 화면에서 테마색이 들어가는 몇 안 되는 곳
+            fontFamily Georgia(세리프체): 윈도우·폰 모두 기본 설치된 글꼴
+            transition: 색이 바뀔 때 1초에 걸쳐 부드럽게
             text-2xl(24px): MyPage 헤더 로고와 같은 크기
             누르면 전체 카테고리 홈으로 */}
         <h1
           onClick={() => changeCategory("전체")}
           style={{
             fontFamily: "Georgia, 'Times New Roman', serif",
-            color: "#7C3AED",
+            color: currentColor,
+            transition: "color 1s ease",
           }}
           className="text-2xl text-center cursor-pointer"
         >
           Phameme
         </h1>
 
-        {/* 오른쪽 칸: 장바구니 + 햄버거 */}
+        {/* 오른쪽 칸: 장바구니 + 햄버거
+            [수정] 아이콘 선 색 테마색 → 진회색 고정 */}
         <div className="flex items-center justify-end gap-3">
           {/* 장바구니 - 아직 페이지가 없어서 "준비 중" 알림 */}
           <button
@@ -314,7 +323,7 @@ function Home() {
               height="24"
               viewBox="0 0 24 24"
               fill="none"
-              stroke={currentColor}
+              stroke={iconColor}
               strokeWidth="2"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -338,7 +347,7 @@ function Home() {
                 height="24"
                 viewBox="0 0 24 24"
                 fill="none"
-                stroke={currentColor}
+                stroke={iconColor}
                 strokeWidth="2"
                 strokeLinecap="round"
               >
@@ -357,13 +366,12 @@ function Home() {
                 />
 
                 {/* 카테고리 드롭다운
+                    [수정] 테두리 테마색 → 연회색, 선택 안 된 항목 글자 회색
+                    선택된 항목만 테마색 글자 + 굵게 (카테고리 줄과 같은 규칙)
                     right-0: 헤더 오른쪽 끝에 맞춰 열림 → 폰에서 화면 밖으로 안 나감
                     w-44(176px): 360px 폰에서도 들어가는 고정 폭
                     max-h-80 + overflow-y-auto: 항목이 많으면 안에서 스크롤 */}
-                <div
-                  className="absolute right-0 top-full mt-2 w-44 max-h-80 overflow-y-auto bg-white rounded-xl shadow-lg z-50 py-1"
-                  style={{ border: `1px solid ${currentColor}` }}
-                >
+                <div className="absolute right-0 top-full mt-2 w-44 max-h-80 overflow-y-auto bg-white rounded-xl shadow-lg border border-gray-200 z-50 py-1">
                   {categoryList.map((cat) => (
                     <button
                       key={cat}
@@ -371,15 +379,16 @@ function Home() {
                         changeCategory(cat);
                         setMenuOpen(false);
                       }}
-                      style={{
-                        color:
-                          selectedCategory === cat ? "white" : currentColor,
-                        backgroundColor:
-                          selectedCategory === cat
-                            ? currentColor
-                            : "transparent",
-                      }}
-                      className="block w-full text-left px-4 py-2 text-xs"
+                      style={
+                        selectedCategory === cat
+                          ? { color: currentColor }
+                          : undefined
+                      }
+                      className={`block w-full text-left px-4 py-2 text-xs ${
+                        selectedCategory === cat
+                          ? "font-semibold"
+                          : "text-gray-600"
+                      }`}
                     >
                       {cat}
                     </button>
@@ -391,9 +400,9 @@ function Home() {
         </div>
       </header>
 
-      {/* 카테고리 줄 - 글자 + 선택된 것만 밑줄 (Barron's 메뉴 줄 방식)
+      {/* 카테고리 줄 - 글자 + 선택된 것만 밑줄
           border-b border-gray-200: 헤더 영역과 카드 영역을 가는 회색 선으로 구분
-          justifyContent "safe center": 다 들어가면 가운데, 폰처럼 넘치면 왼쪽부터 시작 ("전체"가 잘리지 않게)
+          justifyContent "safe center": 다 들어가면 가운데, 폰처럼 넘치면 왼쪽부터 ("전체"가 잘리지 않게)
           overflow-x-auto: 폰에서 넘치는 부분은 옆으로 밀어서 봄 / 스크롤바는 숨김 */}
       <div
         className="w-full flex flex-nowrap gap-5 px-4 border-b border-gray-200 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -403,17 +412,15 @@ function Home() {
           <button
             key={cat}
             onClick={() => changeCategory(cat)}
-            style={
-              selectedCategory === cat
-                ? { color: currentColor, borderColor: currentColor }
-                : undefined
-            }
-            // 선택된 것: 테마색 글자 + 굵게 + 아래 2px 밑줄
-            // 나머지: 진회색 글자, 밑줄 자리는 투명으로 잡아 둬서 선택해도 높이가 안 흔들림
+            // [수정] 선택된 것만 테마색 글자 + 밑줄, 나머지는 회색 글자
+            // 밑줄 자리는 투명으로 잡아 둬서 선택해도 높이가 안 흔들림
+            style={{
+              color: selectedCategory === cat ? currentColor : undefined,
+              borderColor:
+                selectedCategory === cat ? currentColor : "transparent",
+            }}
             className={`flex-shrink-0 whitespace-nowrap text-xs py-2.5 border-b-2 ${
-              selectedCategory === cat
-                ? "font-semibold"
-                : "text-gray-700 border-transparent"
+              selectedCategory === cat ? "font-semibold" : "text-gray-500"
             }`}
           >
             {cat}
@@ -422,10 +429,10 @@ function Home() {
       </div>
 
       {/* max-w-lg mx-auto - 데스크탑에서 카드 최대 폭 512px + 가운데 정렬, 폰에서는 꽉 참 */}
-      <main className="w-full max-w-lg mx-auto py-6 pb-32">
-        <div className="space-y-10">
+      <main className="w-full max-w-lg mx-auto py-4 pb-32">
+        <div className="space-y-8">
           {filteredCards.length === 0 ? (
-            <p style={{ color: currentColor }} className="text-center text-sm">
+            <p className="text-center text-sm text-gray-500">
               {selectedCategory === "전체"
                 ? "아직 게시물이 없어요!"
                 : "이 카테고리에 상품이 없어요"}
@@ -435,35 +442,38 @@ function Home() {
               // 현재 카드에서 표시 중인 사진 인덱스
               const currentIdx = activeIndex[card.id] ?? 0;
 
-              // 안 읽은 메시지 여부 - Chat 글자를 굵게 + 점 표시할지 결정
+              // 안 읽은 메시지 여부 - Chat 버튼 배경을 채울지 결정
               const hasDmAlert =
                 currentUser?.uid === card.userId
                   ? unreadUids.length > 0
                   : unreadUids.includes(card.userId);
 
-              // 상품 정보 - 항목별 배열 (값이 없는 항목은 표시하지 않음)
-              const itemInfo = [
-                { label: "카테고리", value: card.category },
-                {
-                  label: "판매가격",
-                  value: card.price
-                    ? `${Number(card.price).toLocaleString()}원`
-                    : "",
-                },
-                { label: "제목", value: card.title },
-                { label: "제품명", value: card.productName },
-                { label: "모델명", value: card.modelName },
-                { label: "구입년도", value: card.purchaseYear },
-                { label: "기타사항", value: card.notes ? "클릭시 열람" : "" },
-              ].filter((item) => item.value);
+              // [수정] 상품 설명 한 줄 - 항목 이름 없이 값만 " · "로 연결
+              // 제품명과 모델명은 한 덩어리(예: "유니콘 ms-111")로 붙임
+              // 구입년도는 "2026년 구입"으로 읽기 쉽게
+              // filter(Boolean): 비어 있는 항목은 빼서 " · · " 같은 빈칸이 안 생기게
+              const description = [
+                card.title,
+                [card.productName, card.modelName].filter(Boolean).join(" "),
+                card.purchaseYear ? `${card.purchaseYear}년 구입` : "",
+              ]
+                .filter(Boolean)
+                .join(" · ");
+
+              // 상세보기 열기 - 조회수 증가 + 판매정보 창 표시 (기존 상품 정보 줄 클릭과 같은 역할)
+              const openDetail = () => {
+                handleViewCount(card.id, card.views);
+                setModalCard(card);
+                setShowInfoModal(true);
+              };
 
               return (
                 <div key={card.id} className="overflow-hidden">
                   {/* 카드 상단 */}
                   <div className="flex items-center justify-between px-4 py-2 bg-white">
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2">
                       {/* 프로필사진 */}
-                      <div className="w-8 h-8 rounded-full overflow-hidden flex-shrink-0">
+                      <div className="w-8 h-8 rounded-full overflow-hidden flex-shrink-0 bg-gray-200">
                         {card.profilePhoto && (
                           <img
                             src={card.profilePhoto}
@@ -471,45 +481,54 @@ function Home() {
                           />
                         )}
                       </div>
-                      {/* 유저 아이디 */}
+                      {/* 유저 아이디 - 테마색 (판매자를 바로 알아보게) */}
                       <span
                         style={{ color: currentColor }}
                         className="text-sm font-semibold"
                       >
                         @{card.userEmail?.split("@")[0]}
                       </span>
-                      {/* 팔로우 - 팔로우 전: 테마색 글자, 팔로잉 상태: 회색 글자 */}
+                      {/* [수정] 팔로우 - 둥근 테두리 → 글자
+                          팔로우 전: 진회색 글자, 팔로잉 상태: 연회색 글자 */}
                       {currentUser?.uid !== card.userId && (
                         <button
                           onClick={() => handleFollow(card.userId)}
-                          style={
+                          className={`text-xs ${
                             followMap[card.userId]
-                              ? undefined
-                              : { color: currentColor }
-                          }
-                          className={`text-xs font-semibold ${
-                            followMap[card.userId] ? "text-gray-400" : ""
+                              ? "text-gray-400"
+                              : "text-gray-700 font-semibold"
                           }`}
                         >
                           {followMap[card.userId] ? "팔로잉" : "팔로우"}
                         </button>
                       )}
-                      {/* Chat - 테마색 글자, 안 읽은 메시지가 있으면 굵게 + 점(●) */}
+                      {/* Chat - 둥근 테두리 유지 (카드 위 핵심 버튼)
+                          안 읽은 메시지가 있으면 배경을 테마색으로 채움 */}
                       <button
                         onClick={() =>
                           currentUser?.uid === card.userId
                             ? navigate("/chatlist")
                             : handleChat(card.userId)
                         }
-                        style={{ color: currentColor }}
-                        className={`text-xs ${
-                          hasDmAlert ? "font-bold" : "font-semibold"
-                        }`}
+                        style={
+                          hasDmAlert
+                            ? {
+                                backgroundColor: currentColor,
+                                color: "white",
+                                borderColor: currentColor,
+                              }
+                            : {
+                                backgroundColor: "transparent",
+                                color: currentColor,
+                                borderColor: currentColor,
+                              }
+                        }
+                        className="border px-2.5 py-0.5 rounded-full text-xs transition"
                       >
-                        Chat{hasDmAlert && " ●"}
+                        Chat
                       </button>
                     </div>
-                    {/* 업로드 날짜 - 보기만 하는 정보라 회색 */}
+                    {/* [수정] 업로드 날짜 - 테마색 → 회색 (보기만 하는 정보) */}
                     <span className="text-xs text-gray-400">
                       {formatDate(card.createdAt)}
                     </span>
@@ -620,80 +639,68 @@ function Home() {
                     )}
                   </div>
 
-                  {/* AI 가격보기 + 조회수 - 사진 아래 줄 */}
-                  <div
-                    className="flex justify-between items-center px-4 py-2"
-                    style={{ borderTop: `1px solid ${currentColor}` }}
-                  >
-                    {/* AI 가격보기 - 테마색 글자 (누르는 곳) */}
+                  {/* [수정] 상품 정보 - 3줄 구성 (사진 아래 테마색 가로선은 삭제) */}
+
+                  {/* 1줄: 판매가격 + 조회수
+                      판매가격: 검정 굵게, text-sm(14px) = 아이디와 같은 크기 → 가장 먼저 눈에 들어오게
+                      조회수: 회색 작은 글자로 오른쪽 끝 (보기만 하는 정보) */}
+                  <div className="flex justify-between items-baseline px-4 pt-3">
+                    <span className="text-sm font-bold text-black">
+                      {card.price
+                        ? `${Number(card.price).toLocaleString()}원`
+                        : ""}
+                    </span>
+                    <span className="text-xs text-gray-400">
+                      조회 {card.views || 0}
+                    </span>
+                  </div>
+
+                  {/* 2줄: 제목 · 제품명 모델명 · 구입년도
+                      truncate 대신 break-keep: 길면 다음 줄로 넘어가되 단어 중간에서 안 끊김 */}
+                  {description && (
+                    <p className="px-4 pt-1 text-xs text-gray-800 break-keep">
+                      {description}
+                    </p>
+                  )}
+
+                  {/* 3줄: 카테고리 · 상세보기 (왼쪽) + AI 가격보기 (오른쪽) */}
+                  <div className="flex justify-between items-center px-4 pt-2 pb-3">
+                    <span className="text-xs text-gray-400">
+                      {/* 카테고리 - 회색 글자, 누르면 그 카테고리 목록으로 이동
+                          카테고리를 안 정한 기존 상품은 표시하지 않음 */}
+                      {card.category && (
+                        <>
+                          <button
+                            onClick={() => changeCategory(card.category)}
+                            className="text-xs text-gray-500"
+                          >
+                            {card.category}
+                          </button>
+                          {" · "}
+                        </>
+                      )}
+                      {/* 상세보기 - 테마색 글자, 누르면 판매정보 창 + 조회수 증가 */}
+                      <button
+                        onClick={openDetail}
+                        style={{ color: currentColor }}
+                        className="text-xs font-semibold"
+                      >
+                        상세보기
+                      </button>
+                    </span>
+                    {/* AI 가격보기 - 둥근 테두리 유지 (카드 아래 핵심 버튼) */}
                     <button
                       onClick={() => {
                         setAiModalCard(card);
                         setShowAiModal(true);
                         fetchAiPrice(card.photos[0], card.id);
                       }}
-                      style={{ color: currentColor }}
-                      className="text-xs font-semibold"
+                      style={{ color: currentColor, borderColor: currentColor }}
+                      className="border rounded-full px-2.5 py-0.5 text-xs font-semibold bg-transparent"
                     >
                       AI 가격보기
                     </button>
-                    {/* 조회수 - 회색 글자 (보기만 하는 정보) */}
-                    <span className="text-xs text-gray-400">
-                      조회수 {card.views || 0}
-                    </span>
                   </div>
-
-                  {/* 상품 정보 - 묶음을 누르면 판매정보 모달 + 조회수 증가 */}
-                  {itemInfo.length > 0 && (
-                    <div
-                      className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-3 cursor-pointer text-xs"
-                      onClick={() => {
-                        handleViewCount(card.id, card.views);
-                        setModalCard(card);
-                        setShowInfoModal(true);
-                      }}
-                    >
-                      {itemInfo.map((item) => {
-                        // 누르는 항목: 카테고리(목록 이동), 기타사항(클릭시 열람)
-                        const isLink =
-                          item.label === "카테고리" ||
-                          item.label === "기타사항";
-                        return (
-                          <span key={item.label} className="whitespace-nowrap">
-                            {/* 항목 이름 - 회색 */}
-                            <span className="text-gray-400 mr-1">
-                              {item.label}
-                            </span>
-                            {/* 값 표시
-                                누르는 항목(카테고리·클릭시 열람): 테마색 글자
-                                판매가격: 검정 굵은 글자
-                                나머지: 진회색 글자
-                                카테고리를 누르면 그 카테고리 목록으로 이동 (stopPropagation으로 모달 안 뜨게) */}
-                            <span
-                              onClick={
-                                item.label === "카테고리"
-                                  ? (e) => {
-                                      e.stopPropagation();
-                                      changeCategory(item.value);
-                                    }
-                                  : undefined
-                              }
-                              style={isLink ? { color: currentColor } : undefined}
-                              className={
-                                item.label === "판매가격"
-                                  ? "font-bold text-black"
-                                  : isLink
-                                    ? "font-semibold"
-                                    : "text-gray-700"
-                              }
-                            >
-                              {item.value}
-                            </span>
-                          </span>
-                        );
-                      })}
-                    </div>
-                  )}
                 </div>
               );
             })

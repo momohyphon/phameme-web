@@ -8,8 +8,7 @@ import { collection, query, where, onSnapshot } from "firebase/firestore";
 function BottomNav() {
   const navigate = useNavigate();
   const location = useLocation();
-  // 하단 바가 위아래로 살짝 떠다니는 효과 on/off
-  const [float, setFloat] = useState(false);
+  // [수정] float state 삭제 - 떠다니는 상자를 평평한 바로 바꿔서 더 이상 필요 없음
   // 네온 색상 배열 - 2초마다 순환
   const neonColors = ["#7C3AED", "#EC4899", "#F97316", "#3B82F6", "#10B981"];
   // 현재 네온 색상 인덱스
@@ -18,14 +17,6 @@ function BottomNav() {
   const [unreadCount, setUnreadCount] = useState(0);
   // 현재 로그인한 유저 - null이면 비로그인 (Login / Logout 글자 전환용)
   const [currentUser, setCurrentUser] = useState(null);
-
-  // 0.8초마다 떠다니는 효과 전환
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setFloat((prev) => !prev);
-    }, 800);
-    return () => clearInterval(interval);
-  }, []);
 
   // 네온 색상 2초마다 순환
   useEffect(() => {
@@ -88,19 +79,16 @@ function BottomNav() {
   return (
     <>
       <div style={{ backgroundColor: "white" }}>
-        {/* 탭 카드 - z-50으로 사진 위에 표시 */}
+        {/* [수정] 탭 바 - 둥근 테두리 상자·그림자·떠다니는 효과 삭제
+            → 위에 가는 회색 선 하나만 있는 평평한 바 (화면을 차분하게)
+            bottom 2rem: 아래 저작권 줄 바로 위에 붙임
+            max-w-lg: 카드와 같은 최대 폭, 가운데 정렬
+            z-50: 사진 위에 표시 */}
         <div
-          className="fixed left-1/2 -translate-x-1/2 w-full max-w-lg px-4 z-50"
-          style={{ bottom: "2rem", backgroundColor: "white" }}
+          className="fixed left-1/2 -translate-x-1/2 w-full max-w-lg z-50 bg-white border-t border-gray-200"
+          style={{ bottom: "2rem" }}
         >
-          <div
-            style={{
-              transform: float ? "translateY(-3px)" : "translateY(0px)",
-              transition: "transform 0.8s ease-in-out",
-              borderColor: currentColor,
-            }}
-            className="flex justify-around items-center bg-white border-2 rounded-2xl px-4 py-2 shadow-2xl"
-          >
+          <div className="flex justify-around items-center px-4 py-3">
             {/* Home */}
             <button
               onClick={() => navigate("/")}
@@ -122,7 +110,7 @@ function BottomNav() {
                 {unreadCount > 0 && (
                   <span
                     style={{ backgroundColor: currentColor, color: "white" }}
-                    className="absolute -top-2 -right-0 text-xs font-bold rounded-full w-4 h-4 flex items-center justify-center"
+                    className="absolute -top-2 -right-4 text-xs font-bold rounded-full w-4 h-4 flex items-center justify-center"
                   >
                     {unreadCount}
                   </span>
@@ -130,20 +118,13 @@ function BottomNav() {
               </span>
             </button>
 
-            {/* Saved 탭 - 헤더에서 뺀 하트(선호상품) 자리
-                아직 찜 페이지가 없어서 누르면 "준비 중" 알림
-                flex-1: 5칸이 폭을 똑같이 나눠 가져서 360px 폰에서도 넘치지 않음 */}
+            {/* Saved - 하트는 글자 오른쪽
+                아직 찜 페이지가 없어서 누르면 "준비 중" 알림 */}
             <button
               onClick={() => alert("Saved는 준비 중입니다.")}
               style={{ color: currentColor }}
               className="flex-1 text-center"
             >
-              {/* [수정] 하트를 글자 오른쪽으로: Saved 글자를 svg보다 앞에 둠
-                  inline-flex items-center: 글자와 하트를 한 줄로, 높이 가운데 맞춤
-                  gap-1(4px): 글자와 하트 사이 간격
-                  width/height 12: 글자 크기(text-xs, 12px)와 같은 크기
-                  stroke="currentColor": 버튼의 글자 색(네온 테마색)을 그대로 따라감
-                  strokeWidth 2.5: 12px로 작게 줄이면 선이 흐려져서 조금 두껍게 */}
               <span className="text-xs inline-flex items-center gap-1">
                 Saved
                 <svg
@@ -181,18 +162,13 @@ function BottomNav() {
           </div>
         </div>
 
-        {/* 하단 구분선 */}
+        {/* 하단 저작권 줄
+            [수정] 위 선 테마색 → 연회색, 글자 검정 → 회색 (탭 바와 같은 차분한 톤) */}
         <div
-          className="fixed left-1/2 -translate-x-1/2 w-full max-w-lg text-center px-4 z-50"
-          style={{
-            bottom: "0",
-            backgroundColor: "white",
-            paddingTop: "0.5rem",
-            paddingBottom: "0.5rem",
-            borderTop: `1px solid ${currentColor}`,
-          }}
+          className="fixed left-1/2 -translate-x-1/2 w-full max-w-lg text-center px-4 z-50 bg-white border-t border-gray-100"
+          style={{ bottom: "0", paddingTop: "0.5rem", paddingBottom: "0.5rem" }}
         >
-          <p className="text-black text-xs">
+          <p className="text-gray-400 text-xs">
             @ 2025 Phameme Corp. All rights reserved
           </p>
         </div>
