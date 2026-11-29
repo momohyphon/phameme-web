@@ -1,14 +1,20 @@
 const { onRequest } = require("firebase-functions/v2/https");
 const fetch = require("node-fetch");
+// [수정] defineSecret - API 키를 코드가 아닌 Firebase 비밀 저장소(Secret Manager)에서 꺼내 쓰는 함수
+const { defineSecret } = require("firebase-functions/params");
 
-// Gemini API 키 - 서버에서 관리하므로 브라우저에 노출되지 않음
-const GEMINI_KEY = "AIzaSyDURtlyHvWMED1Va9mnggtkylkpATTf8m8";
+// [수정] Gemini API 키 - 코드에 직접 쓰던 것을 비밀 저장소로 옮김
+// 이유: 깃허브 저장소가 공개라서 키가 누구에게나 보이는 상태였음
+// 값은 터미널에서 firebase functions:secrets:set GEMINI_KEY 로 한 번만 등록
+const GEMINI_KEY = defineSecret("GEMINI_KEY");
 
 // getAiPrice - 이미지 URL을 받아 Gemini API로 중고가 추정 후 반환하는 함수
 exports.getAiPrice = onRequest(
   {
     cors: true,
     invoker: "public",
+    // [수정] 이 함수가 GEMINI_KEY 비밀값을 쓸 수 있게 연결
+    secrets: [GEMINI_KEY],
   },
   async (req, res) => {
     res.set("Access-Control-Allow-Origin", "*");
@@ -32,8 +38,11 @@ exports.getAiPrice = onRequest(
       const base64 = buffer.toString("base64");
       const mimeType = imgRes.headers.get("content-type") || "image/jpeg";
 
+      // [수정] 모델 gemini-2.0-flash → gemini-3.6-flash
+      // 이유: gemini-2.0-flash는 2026-06-01에 종료돼서 호출하면 실패함 (AI 가격보기 오류의 원인)
+      // GEMINI_KEY → GEMINI_KEY.value(): 비밀 저장소에서 실제 키 값을 꺼냄
       const geminiRes = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${GEMINI_KEY}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=${GEMINI_KEY.value()}`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },

@@ -12,6 +12,7 @@ import {
   where, // Firestore 쿼리 조건 함수
   onSnapshot, // Firestore 실시간 구독 함수
   updateDoc, // Firestore 문서 특정 필드만 업데이트 함수
+  increment,
 } from "firebase/firestore";
 import { db } from "../firebase";
 import { auth } from "../firebase";
@@ -158,7 +159,7 @@ function Home() {
   // 조회수 증가 함수 - "상세보기" 클릭시 호출
   const handleViewCount = async (cardId, currentViews) => {
     const newViews = (currentViews || 0) + 1;
-    await updateDoc(doc(db, "categories", cardId), { views: newViews });
+    await updateDoc(doc(db, "categories", cardId), { views: increment(1) });
     // 로컬 state도 즉시 업데이트 - Firestore 재조회 없이 UI 반영
     setCards((prev) =>
       prev.map((c) => (c.id === cardId ? { ...c, views: newViews } : c)),
@@ -764,7 +765,7 @@ function Home() {
               )}
               {modalCard.price && (
                 <div className="flex justify-between items-center">
-                  <span className="text-xs text-gray.400">판매가격</span>
+                  <span className="text-xs text-gray-400">판매가격</span>
                   <span
                     style={{ color: currentColor }}
                     className="text-xs font-bold text-base"

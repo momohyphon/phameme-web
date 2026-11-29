@@ -8,7 +8,6 @@ import { collection, query, where, onSnapshot } from "firebase/firestore";
 function BottomNav() {
   const navigate = useNavigate();
   const location = useLocation();
-  // [수정] float state 삭제 - 떠다니는 상자를 평평한 바로 바꿔서 더 이상 필요 없음
   // 네온 색상 배열 - 2초마다 순환
   const neonColors = ["#7C3AED", "#EC4899", "#F97316", "#3B82F6", "#10B981"];
   // 현재 네온 색상 인덱스
@@ -17,6 +16,9 @@ function BottomNav() {
   const [unreadCount, setUnreadCount] = useState(0);
   // 현재 로그인한 유저 - null이면 비로그인 (Login / Logout 글자 전환용)
   const [currentUser, setCurrentUser] = useState(null);
+  // [수정] gutter - 카드가 들어 있는 스크롤 칸의 스크롤바 폭(px)
+  // PC는 약 17px, 폰은 스크롤바가 화면 위에 떠서 0
+  const [gutter, setGutter] = useState(0);
 
   // 네온 색상 2초마다 순환
   useEffect(() => {
@@ -25,6 +27,23 @@ function BottomNav() {
     }, 2000);
     return () => clearInterval(interval);
   }, []);
+
+  // [수정] 스크롤바 폭 재기
+  // 이유: 카드는 "화면 폭 - 스크롤바" 의 가운데, 하단 바는 "화면 전체" 가운데에 놓여서 PC에서 8px 어긋남
+  // box: App.jsx의 스크롤 칸 (overflow-y-auto) - App.jsx는 건드리지 않고 여기서 찾아서 잼
+  // offsetWidth - clientWidth: 칸 전체 폭에서 내용 폭을 빼면 스크롤바 폭
+  // ResizeObserver: 카드가 다 불러와져 스크롤바가 새로 생기거나 창 크기가 바뀌면 다시 잼
+  // location.pathname: 페이지가 바뀌면 내용 길이가 달라지므로 다시 잼
+  useEffect(() => {
+    const box = document.querySelector(".overflow-y-auto");
+    if (!box) return;
+    const measure = () => setGutter(box.offsetWidth - box.clientWidth);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(box);
+    if (box.firstElementChild) ro.observe(box.firstElementChild);
+    return () => ro.disconnect();
+  }, [location.pathname]);
 
   // 로그인 상태 감지 + 읽지 않은 메시지 수 실시간 구독
   useEffect(() => {
@@ -79,14 +98,15 @@ function BottomNav() {
   return (
     <>
       <div style={{ backgroundColor: "white" }}>
-        {/* [수정] 탭 바 - 둥근 테두리 상자·그림자·떠다니는 효과 삭제
-            → 위에 가는 회색 선 하나만 있는 평평한 바 (화면을 차분하게)
+        {/* 탭 바 - 위에 가는 회색 선 하나만 있는 평평한 바
             bottom 2rem: 아래 저작권 줄 바로 위에 붙임
-            max-w-lg: 카드와 같은 최대 폭, 가운데 정렬
-            z-50: 사진 위에 표시 */}
+            max-w-lg: 카드와 같은 최대 폭
+            z-50: 사진 위에 표시
+            [수정] left-1/2 클래스 → style left: calc(50% - 스크롤바 폭의 절반)
+            이유: 카드 가운데와 똑같은 위치에 오게 (PC 8px 어긋남 해결, 폰은 gutter 0이라 그대로) */}
         <div
-          className="fixed left-1/2 -translate-x-1/2 w-full max-w-lg z-50 bg-white border-t border-gray-200"
-          style={{ bottom: "2rem" }}
+          className="fixed -translate-x-1/2 w-full max-w-lg z-50 bg-white border-t border-gray-200"
+          style={{ bottom: "2rem", left: `calc(50% - ${gutter / 2}px)` }}
         >
           <div className="flex justify-around items-center px-4 py-3">
             {/* Home */}
@@ -163,10 +183,15 @@ function BottomNav() {
         </div>
 
         {/* 하단 저작권 줄
-            [수정] 위 선 테마색 → 연회색, 글자 검정 → 회색 (탭 바와 같은 차분한 톤) */}
+            [수정] left-1/2 클래스 → style left: calc(50% - 스크롤바 폭의 절반) (탭 바와 같은 이유) */}
         <div
-          className="fixed left-1/2 -translate-x-1/2 w-full max-w-lg text-center px-4 z-50 bg-white border-t border-gray-100"
-          style={{ bottom: "0", paddingTop: "0.5rem", paddingBottom: "0.5rem" }}
+          className="fixed -translate-x-1/2 w-full max-w-lg text-center px-4 z-50 bg-white border-t border-gray-100"
+          style={{
+            bottom: "0",
+            left: `calc(50% - ${gutter / 2}px)`,
+            paddingTop: "0.5rem",
+            paddingBottom: "0.5rem",
+          }}
         >
           <p className="text-gray-400 text-xs">
             @ 2025 Phameme Corp. All rights reserved

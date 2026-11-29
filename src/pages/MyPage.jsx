@@ -38,6 +38,8 @@ function MyPage() {
   const [selectedForDelete, setSelectedForDelete] = useState([]);
   // 게시물수
   const [postCount, setPostCount] = useState(0);
+  // [수정] 총 조회수 - 내 상품들의 views를 모두 더한 값 (기존엔 12,345 고정 숫자였음)
+  const [totalViews, setTotalViews] = useState(0);
   // 팔로워수
   const [followerCount, setFollowerCount] = useState(0);
   // 팔로잉수
@@ -131,6 +133,8 @@ function MyPage() {
         setCategoryDates(cardList.map((c) => c.createdAt?.toDate?.() || null));
         setCurrentCategoryIdx(0);
         setPostCount(snapshot.docs.length);
+        // [수정] 내 상품 views 합계 계산 - views가 없는 상품은 0으로 계산
+        setTotalViews(cardList.reduce((sum, c) => sum + (c.views || 0), 0));
 
         setItemInfos(cardList.map((cat) => ({
           // [수정] 저장된 카테고리 불러오기 - 기존 상품은 값이 없어서 "" (수정 버튼으로 지정 가능)
@@ -144,38 +148,41 @@ function MyPage() {
           priceHistory: cat.priceHistory || [],
         })));
 
-        const followSnap = await getDocs(collection(db, "follows"));
-        let followers = 0;
-        let following = 0;
-        const followerList = [];
-        const followingList = [];
-
-        for (const fd of followSnap.docs) {
-          const fdata = fd.data();
-          if (fdata.followingId === user.uid) {
-            followers++;
-            const uDoc = await getDoc(doc(db, "users", fdata.followerId));
-            followerList.push({
-              uid: fdata.followerId,
-              email: uDoc.exists() ? uDoc.data().email : "",
-              photoURL: uDoc.exists() ? uDoc.data().photoURL : null,
-            });
-          }
-          if (fdata.followerId === user.uid) {
-            following++;
-            const uDoc = await getDoc(doc(db, "users", fdata.followingId));
-            followingList.push({
-              uid: fdata.followingId,
-              email: uDoc.exists() ? uDoc.data().email : "",
-              photoURL: uDoc.exists() ? uDoc.data().photoURL : null,
-            });
-          }
-        }
-        setFollowerCount(followers);
-        setFollowingCount(following);
-        setFollowerUsers(followerList);
-        setFollowingUsers(followingList);
       }
+
+      // [수정] 팔로워/팔로잉 불러오기를 else 밖으로 이동
+      // 이유: 기존엔 "상품이 있을 때(else)"만 실행돼서, 상품이 없는 회원은 팔로워가 있어도 0으로 보였음
+      const followSnap = await getDocs(collection(db, "follows"));
+      let followers = 0;
+      let following = 0;
+      const followerList = [];
+      const followingList = [];
+
+      for (const fd of followSnap.docs) {
+        const fdata = fd.data();
+        if (fdata.followingId === user.uid) {
+          followers++;
+          const uDoc = await getDoc(doc(db, "users", fdata.followerId));
+          followerList.push({
+            uid: fdata.followerId,
+            email: uDoc.exists() ? uDoc.data().email : "",
+            photoURL: uDoc.exists() ? uDoc.data().photoURL : null,
+          });
+        }
+        if (fdata.followerId === user.uid) {
+          following++;
+          const uDoc = await getDoc(doc(db, "users", fdata.followingId));
+          followingList.push({
+            uid: fdata.followingId,
+            email: uDoc.exists() ? uDoc.data().email : "",
+            photoURL: uDoc.exists() ? uDoc.data().photoURL : null,
+          });
+        }
+      }
+      setFollowerCount(followers);
+      setFollowingCount(following);
+      setFollowerUsers(followerList);
+      setFollowingUsers(followingList);
     });
     return () => unsubscribe();
   }, []);
@@ -440,8 +447,9 @@ function MyPage() {
             <p style={{ color: currentColor }} className="text-xl font-bold mb-1">
               @{currentUser?.email?.split("@")[0]}님
             </p>
-            <p style={{ color: currentColor }} className="text-sm">AI 평균점수 8.2</p>
-            <p style={{ color: currentColor }} className="text-sm">총 조회수:12,345</p>
+            {/* [수정] "AI 평균점수 8.2" 줄 삭제 - 저장된 AI 점수 데이터가 없어 고정 숫자였음 */}
+            {/* [수정] 총 조회수 - 고정 숫자 12,345 → 실제 합계 (toLocaleString: 1,234처럼 쉼표) */}
+            <p style={{ color: currentColor }} className="text-sm">총 조회수:{totalViews.toLocaleString()}</p>
 
             <div className="flex gap-4 mt-2">
               <div style={{ color: currentColor }} className="text-xs text-center">
@@ -724,9 +732,14 @@ function MyPage() {
             />
             <input
               type="text"
+              // [수정] inputMode="numeric" - 폰에서 숫자 키패드가 뜸
+              // type="number"를 안 쓴 이유: e, -, . 이 입력되고 PC에서 위아래 화살표가 생김
+              inputMode="numeric"
               placeholder="판매가격"
               value={modalForm.price}
-              onChange={(e) => setModalForm((prev) => ({ ...prev, price: e.target.value }))}
+              // [수정] 숫자가 아닌 글자(원, 쉼표, 띄어쓰기 등)는 입력 즉시 지움
+              // 이유: "5만원"처럼 저장되면 홈 화면 Number() 변환에서 NaN원으로 표시됨
+              onChange={(e) => setModalForm((prev) => ({ ...prev, price: e.target.value.replace(/[^0-9]/g, "") }))}
               style={{ borderColor: currentColor, color: currentColor }}
               className="w-full border rounded-lg px-3 py-2 text-xs outline-none"
             />

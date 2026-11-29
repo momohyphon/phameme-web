@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { auth, db } from "../firebase";
 import { onAuthStateChanged } from "firebase/auth";
+// [수정] import에서 deleteDoc 삭제 - 나가기가 채팅방 삭제 대신 숨김 방식으로 바뀌어 더 이상 안 씀
 import {
   collection,
   query,
@@ -14,7 +15,6 @@ import {
   getDoc,
   arrayUnion,
   arrayRemove,
-  deleteDoc,
 } from "firebase/firestore";
 
 function ChatRoom() {
@@ -175,6 +175,8 @@ function ChatRoom() {
       lastMessage: text,
       lastMessageAt: serverTimestamp(),
       unreadBy: arrayUnion(otherUid),
+      // [수정] 새 메시지를 보내면 숨김을 풀어서 나간 사람 목록에도 다시 보이게
+      hiddenBy: [],
     });
   };
 
@@ -217,13 +219,19 @@ function ChatRoom() {
         <p style={{ color: currentColor }} className="text-sm font-bold flex-1">
           @{otherUser?.email?.split("@")[0]}
         </p>
-        {/* 나가기 버튼 - deleteDoc으로 채팅방 문서 삭제 */}
+        {/* [수정] 나가기 버튼 - 채팅방 삭제(deleteDoc) → 내 목록에서만 숨김(hiddenBy)
+            이유: 기존엔 채팅방 문서를 지워서 상대방 대화까지 같이 사라졌음 */}
         <button
           onClick={async () => {
             if (!currentUser || !actualChatId) return;
             const confirmed = window.confirm("나가기 버튼을 누르면 대화목록에서 삭제됩니다. 나가시겠습니까?");
             if (!confirmed) return;
-            await deleteDoc(doc(db, "chats", actualChatId));
+            // [수정] hiddenBy 배열에 내 uid 추가 → ChatList에서 나에게만 안 보임
+            // unreadBy에서도 내 uid를 빼서 숨긴 방 때문에 안 읽음 숫자가 남지 않게
+            await updateDoc(doc(db, "chats", actualChatId), {
+              hiddenBy: arrayUnion(currentUser.uid),
+              unreadBy: arrayRemove(currentUser.uid),
+            });
             navigate("/chatlist");
           }}
           style={{ color: currentColor }}

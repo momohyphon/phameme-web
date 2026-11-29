@@ -76,6 +76,10 @@ function ChatList() {
             // otherUid가 없으면 해당 채팅방 스킵 - undefined 방어 처리
             if (!otherUid) return null;
 
+            // [수정] 내가 "나가기" 한 채팅방은 목록에서 제외
+            // hiddenBy에 내 uid가 있으면 숨김 (상대방 목록에는 그대로 남음)
+            if (Array.isArray(data.hiddenBy) && data.hiddenBy.includes(user.uid)) return null;
+
             // 상대방 유저 정보 Firestore에서 불러오기
             const otherDoc = await getDoc(doc(db, "users", otherUid));
             const otherData = otherDoc.exists() ? otherDoc.data() : {};
