@@ -1,0 +1,61 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 로그인 여부 확인 함수 - request.auth가 있으면 로그인 상태
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // 상품 (categories)
+    match /categories/{id} {
+      // 보기: 누구나 (비로그인도 홈 화면에서 상품을 봐야 하므로)
+      allow read: if true;
+      // 올리기: 로그인 + 작성자(userId)가 본인일 때만
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
+      // 수정: 1) 본인 상품이고 작성자를 바꾸지 않을 때
+      //       2) 또는 views(조회수)만 바뀔 때 - 다른 사람이 "상세보기" 누르면 조회수가 올라가야 하므로 (비로그인 포함)
+      allow update: if (signedIn()
+                        && resource.data.userId == request.auth.uid
+                        && request.resource.data.userId == resource.data.userId)
+                    || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views']);
+      // 삭제: 본인 상품만 (회원탈퇴 때 내 상품 전부 삭제 포함)
+      allow delete: if signedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    // 회원정보 (users) - 문서 ID가 uid
+    match /users/{uid} {
+      // 보기: 누구나 (카드의 프로필사진, 채팅 상대 이름 표시용)
+      allow read: if true;
+      // 쓰기·삭제: 본인 문서만 (회원가입, 회원정보 수정, 회원탈퇴)
+      allow write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // 팔로우 (follows)
+    match /follows/{fid} {
+      // 보기: 누구나 (팔로워·팔로잉 수 표시용)
+      allow read: if true;
+      // 팔로우하기: 팔로우하는 사람(followerId)이 본인일 때만
+      allow create: if signedIn() && request.resource.data.followerId == request.auth.uid;
+      // 삭제: 언팔로우(내가 건 팔로우) + 회원탈퇴(나를 건 팔로우도 같이 정리)
+      allow delete: if signedIn()
+                    && (resource.data.followerId == request.auth.uid
+                        || resource.data.followingId == request.auth.uid);
+    }
+
+    // 채팅방 (chats) - 대화 참여자 두 사람만
+    match /chats/{chatId} {
+      // 보기·수정: participants 배열에 내 uid가 있을 때만
+      allow read, update: if signedIn() && request.auth.uid in resource.data.participants;
+      // 만들기: 새 방의 participants에 내가 들어 있을 때만
+      allow create: if signedIn() && request.auth.uid in request.resource.data.participants;
+
+      // 메시지 (chats/{chatId}/messages) - 부모 채팅방의 참여자만
+      match /messages/{msgId} {
+        allow read, write: if signedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+      }
+    }
+  }
+}
